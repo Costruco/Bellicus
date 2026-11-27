@@ -173,7 +173,7 @@ void Game::init(const char * title, int xpos, int ypos, int width, int height, b
 	camera.setTarget(tankChassis);
 
 	tankMachineGun.addComponent<TransformComponent>(65.0f,18.0f,0.0f,13,7,1,-4,0);
-	tankMachineGun.addComponent<SpriteComponent>("../assets/textures/entities/T-34/metralhadora_chassi.png",false,true);
+	tankMachineGun.addComponent<SpriteComponent>("../assets/textures/entities/T-34/metralhadora_chassi.png",false,false);
 	tankMachineGun.addComponent<ColliderComponent>("player",13,7);
 	auto& machineGun = tankMachineGun.addComponent<WeaponComponent>();
 	int hullMgSlot = machineGun.addGun("machine_gun", {10.5f, 0.0f}, 0.0f, 3*47, "hull_mg_flash");
