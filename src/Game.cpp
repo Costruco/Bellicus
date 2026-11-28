@@ -454,7 +454,11 @@ bool Game::running() {
 }
 
 void Game::addTile(int srcx, int srcy, int xpos, int ypos) {
+	addTile(srcx, srcy, xpos, ypos, mapfile);
+}
+
+void Game::addTile(int srcx, int srcy, int xpos, int ypos, const std::string& tileMapPath) {
 	auto& tile(manager.addEntity());
-	tile.addComponent<TileComponent>(srcx,srcy,xpos,ypos,mapfile);
+	tile.addComponent<TileComponent>(srcx,srcy,xpos,ypos,tileMapPath);
 	tile.addGroup(groupMap);
 }

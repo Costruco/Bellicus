@@ -3,6 +3,7 @@
 #include <SDL2/SDL.h>
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 #include "Camera.hpp"
@@ -55,4 +56,5 @@ class Game {
 		bool running();
 		
 		static void addTile(int srcx, int srcy, int xpos, int ypos);
+		static void addTile(int srcx, int srcy, int xpos, int ypos, const std::string& tileMapPath);
 };
