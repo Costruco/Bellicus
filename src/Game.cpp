@@ -47,8 +47,9 @@ auto& enemies(manager.getGroup(groupEnemies));
 auto& projectiles(manager.getGroup(groupProjectiles));
 auto& particles(manager.getGroup(groupParticles));
 
-int mapSizeX,mapSizeY;
+int mapSizeX = 200, mapSizeY = 200;
 const std::string mapfile = "../assets/textures/tiles/tile_map_1.png";
+const std::string randomMapFile = "../assets/textures/tiles/tile_map_exp.png";
 
 Game::Game() {
 	updateCounter = 0;
@@ -103,7 +104,7 @@ void Game::init(const char * title, int xpos, int ypos, int width, int height, b
 		isRunning = false;
 	
 	manager.setComponentEnable<ColliderComponent>(false,EnableMode::DRAW);
-	Map::loadMap("../assets/maps/map1.map",mapSizeX,mapSizeY);
+	Map::generateRandom(randomMapFile, mapSizeX, mapSizeY);
 	camera.setMapSize(mapSizeX,mapSizeY);
 	manager.setGroupEnable(groupMap, false, EnableMode::UPDATE);
 	
