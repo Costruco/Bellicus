@@ -10,4 +10,5 @@ class Map {
 		~Map();
 		
 		static void loadMap(const std::string& path, int &mapSizeX, int &mapSizeY);
+		static void generateRandom(const std::string& path, int &mapSizeX, int &mapSizeY);
 };
