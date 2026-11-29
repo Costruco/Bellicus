@@ -1,14 +1,20 @@
+#include <SDL2/SDL.h>
+#include <SDL2/SDL_image.h>
+
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
 
 #include "Game.hpp"
 #include "Map.hpp"
+#include "ResourceManager.hpp"
 #include "Utils/String.hpp"
 
 namespace {
@@ -16,6 +22,15 @@ namespace {
 		int col;
 		int row;
 	};
+
+	struct TileVariant {
+		int srcx;
+		int srcy;
+		double angle;
+		SDL_RendererFlip flip;
+	};
+
+	constexpr int kSetGridSize = 4;
 
 	constexpr std::array<TileCoord, 16> kCornerMaskToTile = {{
 		{0, 0},
@@ -35,6 +50,53 @@ namespace {
 		{2, 2},
 		{1, 1}
 	}};
+
+	unsigned int rotateMaskCCW(unsigned int mask) {
+		const unsigned int tl = (mask >> 3) & 1u;
+		const unsigned int tr = (mask >> 2) & 1u;
+		const unsigned int bl = (mask >> 1) & 1u;
+		const unsigned int br = mask & 1u;
+		return (tr << 3) | (br << 2) | (tl << 1) | bl;
+	}
+
+	unsigned int flipMaskHorizontal(unsigned int mask) {
+		const unsigned int tl = (mask >> 3) & 1u;
+		const unsigned int tr = (mask >> 2) & 1u;
+		const unsigned int bl = (mask >> 1) & 1u;
+		const unsigned int br = mask & 1u;
+		return (tr << 3) | (tl << 2) | (br << 1) | bl;
+	}
+
+	unsigned int toSourceMask(unsigned int targetMask, int rotStepsCW, bool flipH) {
+		unsigned int mask = targetMask;
+		for (int i = 0; i < (rotStepsCW & 3); ++i) {
+			mask = rotateMaskCCW(mask);
+		}
+		if (flipH) {
+			mask = flipMaskHorizontal(mask);
+		}
+		return mask;
+	}
+
+	bool isTilePopulated(const SDL_Surface* rgbaSurface, int srcx, int srcy, int tileSize) {
+		if (!rgbaSurface || tileSize <= 0 ||
+			srcx < 0 || srcy < 0 ||
+			srcx + tileSize > rgbaSurface->w || srcy + tileSize > rgbaSurface->h) {
+			return false;
+		}
+		const auto* base = static_cast<const Uint8*>(rgbaSurface->pixels);
+		const std::size_t totalPixels = static_cast<std::size_t>(tileSize) * tileSize;
+		std::size_t opaquePixels = 0;
+		for (int y = 0; y < tileSize; ++y) {
+			const Uint8* row = base + static_cast<std::size_t>(srcy + y) * rgbaSurface->pitch;
+			for (int x = 0; x < tileSize; ++x) {
+				if (row[static_cast<std::size_t>(srcx + x) * 4 + 3] > 0) {
+					++opaquePixels;
+				}
+			}
+		}
+		return opaquePixels * 2 >= totalPixels;
+	}
 
 	std::vector<float> generateValueNoise(int width, int height, float scale, std::mt19937& rng) {
 		std::uniform_real_distribution<float> dist(0.0f, 1.0f);
@@ -104,7 +166,8 @@ void Map::loadMap(const std::string& path, int &mapSizeX, int &mapSizeY) {
 	mapFile.close();
 }
 
-void Map::generateRandom(const std::string& path, int &mapSizeX, int &mapSizeY) {
+void Map::generateRandom(const std::string& path, int &mapSizeX, int &mapSizeY,
+	bool allowRotation, bool allowFlip, int tilePixelSize) {
 	constexpr int kDefaultMapSize = 200;
 	if (mapSizeX <= 0)
 		mapSizeX = kDefaultMapSize;
@@ -114,6 +177,101 @@ void Map::generateRandom(const std::string& path, int &mapSizeX, int &mapSizeY) 
 	const std::string tileMapPath = path.empty()
 		? "../assets/textures/tiles/tile_map_exp.png"
 		: path;
+
+	int srcTileSize = (tilePixelSize > 0) ? tilePixelSize : TILE_SIZE;
+	int setCols = 1;
+	int setRows = 1;
+	int texW = 0;
+	int texH = 0;
+	const ResourceManager::TexturePtr tileTexture = ResourceManager::loadTexture(tileMapPath);
+	if (tileTexture) {
+		if (SDL_QueryTexture(tileTexture.get(), nullptr, nullptr, &texW, &texH) == 0 && texW > 0 && texH > 0) {
+			if (tilePixelSize <= 0) {
+				const int defaultSetSpan = TILE_SIZE * kSetGridSize;
+				if (texW >= defaultSetSpan && texH >= defaultSetSpan &&
+					texW % defaultSetSpan == 0 && texH % defaultSetSpan == 0) {
+					srcTileSize = TILE_SIZE;
+				} else {
+					const int setPixelSize = std::min(texW, texH);
+					if (setPixelSize >= kSetGridSize) {
+						srcTileSize = setPixelSize / kSetGridSize;
+					}
+				}
+			}
+			const int setSpanPx = srcTileSize * kSetGridSize;
+			if (setSpanPx > 0) {
+				setCols = std::max(1, texW / setSpanPx);
+				setRows = std::max(1, texH / setSpanPx);
+			}
+		}
+	}
+
+	const int totalTileCols = setCols * kSetGridSize;
+	const int totalTileRows = setRows * kSetGridSize;
+	std::vector<std::uint8_t> populatedTiles(static_cast<std::size_t>(totalTileCols) * totalTileRows, 1u);
+	std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> rawSurface(
+		IMG_Load(tileMapPath.c_str()), SDL_FreeSurface);
+	if (rawSurface) {
+		std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> rgbaSurface(
+			SDL_ConvertSurfaceFormat(rawSurface.get(), SDL_PIXELFORMAT_RGBA32, 0), SDL_FreeSurface);
+		if (rgbaSurface) {
+			const bool locked = SDL_MUSTLOCK(rgbaSurface.get()) && (SDL_LockSurface(rgbaSurface.get()) == 0);
+			if (!SDL_MUSTLOCK(rgbaSurface.get()) || locked) {
+				for (int tr = 0; tr < totalTileRows; ++tr) {
+					for (int tc = 0; tc < totalTileCols; ++tc) {
+						const bool populated = isTilePopulated(
+							rgbaSurface.get(), tc * srcTileSize, tr * srcTileSize, srcTileSize);
+						populatedTiles[static_cast<std::size_t>(tr) * totalTileCols + tc] = populated ? 1u : 0u;
+					}
+				}
+				if (locked) {
+					SDL_UnlockSurface(rgbaSurface.get());
+				}
+			}
+		}
+	}
+
+	std::array<std::vector<TileVariant>, 16> variantsByMask;
+	for (unsigned int targetMask = 0; targetMask < 16u; ++targetMask) {
+		auto& variants = variantsByMask[targetMask];
+		const bool hasWater = (targetMask != 0b1111u);
+		const int rotStepInc = hasWater ? 2 : 1;
+		const int maxRotSteps = allowRotation ? 4 : 1;
+		const int maxFlip = allowFlip ? 2 : 1;
+
+		for (int setRow = 0; setRow < setRows; ++setRow) {
+			for (int setCol = 0; setCol < setCols; ++setCol) {
+				for (int rotSteps = 0; rotSteps < maxRotSteps; rotSteps += rotStepInc) {
+					for (int f = 0; f < maxFlip; ++f) {
+						const bool flipH = (f == 1);
+						const unsigned int sourceMask = toSourceMask(targetMask, rotSteps, flipH);
+						const TileCoord tile = kCornerMaskToTile[sourceMask];
+						const int tc = setCol * kSetGridSize + tile.col;
+						const int tr = setRow * kSetGridSize + tile.row;
+						if (populatedTiles[static_cast<std::size_t>(tr) * totalTileCols + tc] == 0u) {
+							continue;
+						}
+						variants.push_back({
+							tc * srcTileSize,
+							tr * srcTileSize,
+							static_cast<double>(rotSteps * 90),
+							flipH ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE
+						});
+					}
+				}
+			}
+		}
+
+		if (variants.empty()) {
+			const TileCoord tile = kCornerMaskToTile[targetMask];
+			variants.push_back({
+				tile.col * srcTileSize,
+				tile.row * srcTileSize,
+				0.0,
+				SDL_FLIP_NONE
+			});
+		}
+	}
 
 	static std::uint64_t callCounter = 0;
 	std::random_device rd;
@@ -149,17 +307,20 @@ void Map::generateRandom(const std::string& path, int &mapSizeX, int &mapSizeY) 
 		const int worldY = (startY + gy) * TILE_SIZE;
 
 		for (int gx = 0; gx < mapSizeX; ++gx) {
-			const unsigned int mask =
+			const unsigned int targetMask =
 				(static_cast<unsigned int>(corners[topRow + gx]) << 3) |
 				(static_cast<unsigned int>(corners[topRow + gx + 1]) << 2) |
 				(static_cast<unsigned int>(corners[bottomRow + gx]) << 1) |
 				static_cast<unsigned int>(corners[bottomRow + gx + 1]);
 
-			const TileCoord tile = kCornerMaskToTile[mask];
-			const int srcx = tile.col * TILE_SIZE;
-			const int srcy = tile.row * TILE_SIZE;
+			const auto& variants = variantsByMask[targetMask];
+			const std::size_t variantIndex = (variants.size() > 1)
+				? std::uniform_int_distribution<std::size_t>(0, variants.size() - 1)(rng)
+				: 0;
+			const TileVariant& chosen = variants[variantIndex];
 			const int worldX = (startX + gx) * TILE_SIZE;
-			Game::addTile(srcx, srcy, worldX, worldY, tileMapPath);
+			Game::addTile(chosen.srcx, chosen.srcy, worldX, worldY, tileMapPath,
+				srcTileSize, chosen.angle, chosen.flip);
 		}
 	}
 }
