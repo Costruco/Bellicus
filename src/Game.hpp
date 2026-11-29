@@ -56,5 +56,6 @@ class Game {
 		bool running();
 		
 		static void addTile(int srcx, int srcy, int xpos, int ypos);
-		static void addTile(int srcx, int srcy, int xpos, int ypos, const std::string& tileMapPath);
+		static void addTile(int srcx, int srcy, int xpos, int ypos, const std::string& tileMapPath,
+			int srcSize = 0, double angle = 0.0, SDL_RendererFlip flip = SDL_FLIP_NONE);
 };

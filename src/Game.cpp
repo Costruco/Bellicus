@@ -458,8 +458,9 @@ void Game::addTile(int srcx, int srcy, int xpos, int ypos) {
 	addTile(srcx, srcy, xpos, ypos, mapfile);
 }
 
-void Game::addTile(int srcx, int srcy, int xpos, int ypos, const std::string& tileMapPath) {
+void Game::addTile(int srcx, int srcy, int xpos, int ypos, const std::string& tileMapPath,
+	int srcSize, double angle, SDL_RendererFlip flip) {
 	auto& tile(manager.addEntity());
-	tile.addComponent<TileComponent>(srcx,srcy,xpos,ypos,tileMapPath);
+	tile.addComponent<TileComponent>(srcx, srcy, xpos, ypos, tileMapPath, srcSize, angle, flip);
 	tile.addGroup(groupMap);
 }
