@@ -35,8 +35,6 @@ auto& tankChassis(manager.addEntity());
 auto& tankTurret(manager.addEntity());
 auto& tankCupola(manager.addEntity());
 auto& tankMachineGun(manager.addEntity());
-auto& wall(manager.addEntity());
-auto& vaga(manager.addEntity());
 auto& info(manager.addEntity());
 auto& turretInfo(manager.addEntity());
 auto& debugKeys(manager.addEntity());
@@ -202,15 +200,6 @@ void Game::init(const char * title, int xpos, int ypos, int width, int height, b
 	tankTurret.setFather(&tankChassis);
 	tankTurret.addGroup(groupPlayers);
 	//fim do tanque
-
-	wall.addComponent<TransformComponent>(200,200,45.0f,200,300,1);
-	wall.addComponent<SpriteComponent>("../assets/textures/entities/brick_wall.png");
-	wall.addComponent<ColliderComponent>("wall");
-	wall.addGroup(groupMap);
-
-	vaga.addComponent<TransformComponent>(-200,-200,0.0f,637,90,1);
-	vaga.addComponent<SpriteComponent>("../assets/textures/features/vaga.png");
-	vaga.addGroup(groupGround);
 
 	info.addComponent<MessageBoxComponent>("../assets/fonts/sdl2_gfx_8x8.ttf",8,
 											std::vector<std::string>{
