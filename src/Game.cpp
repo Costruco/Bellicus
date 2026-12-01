@@ -376,16 +376,6 @@ void Game::update() {
 	}
 	reloadBar.getComponent<TransformComponent>().position = {mouse.x,mouse.y};
 
-	//destroi o carro para testar fim de jogo e destruicao de entidades
-	if (transform.getPosition().x > 800) {
-		tankChassis.destroy();
-		manager.refresh();
-		Game::render();
-		SDL_Delay(1000);
-		isRunning = false;
-		return;
-	}
-
 	camera.update();
 	
 	updateCounter++;
